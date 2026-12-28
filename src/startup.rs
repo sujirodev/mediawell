@@ -2,15 +2,15 @@
 use std::path::PathBuf;
 use std::{env, fs, io};
 
-const MOD: &str = include_str!("../ytmusic-bar.txt");
+const MOD: &str = include_str!("../mediawell.txt");
 
 fn mod_file() -> Option<PathBuf> {
-    Some(PathBuf::from(env::var_os("APPDATA")?).join(r"WinRust\mods\ytmusic-bar.txt"))
+    Some(PathBuf::from(env::var_os("APPDATA")?).join(r"WinRust\mods\mediawell.txt"))
 }
 
 /// Where the mod file expects the program.
 fn installed() -> Option<PathBuf> {
-    Some(PathBuf::from(env::var_os("LOCALAPPDATA")?).join(r"ytmusic-bar\ytmusic-bar.exe"))
+    Some(PathBuf::from(env::var_os("LOCALAPPDATA")?).join(r"mediawell\mediawell.exe"))
 }
 
 pub fn is_on() -> bool {

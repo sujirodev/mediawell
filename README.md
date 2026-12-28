@@ -1,74 +1,103 @@
-# YTMusic Bar
+# MediaWell
 
-Mostra o que está tocando no YouTube Music na barra do [WinRust](https://github.com/Lemxy/WinRust), com a capa do álbum, anterior, play/pause e próxima.
+A now-playing widget and media controls that sit in the [WinRust](https://github.com/Lemxy/WinRust) taskbar.
 
-Lê a música pelos controles de mídia do Windows: não pede login nem precisa de extensão.
+![The widget in the taskbar: buttons, cover, title, artist and progress](docs/widget.png)
 
-## Requisitos
+It reads what is playing from the Windows media controls, so there is no account to connect and no browser extension to install. It does not go online.
 
-- Windows 11 e WinRust com `topbar` e `rust-search`
-- [Rust](https://rustup.rs) com as ferramentas C++ do Visual Studio, para compilar
+## Features
 
-## Instalar
+- Previous, play / pause and next, with the album cover, title, artist and a progress line you can click.
+- Works with YouTube Music, YouTube and other sites, Spotify and other players that use the Windows media controls. You pick which ones.
+- One widget on the bar of each monitor. It keeps clear of the icons and shrinks when there is little room.
+- Follows your WinRust style: colors, font, corners, and light or dark.
+- A click on the cover opens the player. In a browser it goes to the YouTube Music tab.
+- Media commands in the WinRust search, and optional global shortcuts.
+- About 3 MB of private memory.
+
+![The widget in the 14 WinRust styles](docs/styles.png)
+
+## Requirements
+
+- Windows 11 and WinRust with `topbar` and `rust-search`
+- To build: [Rust](https://rustup.rs) with the Visual Studio C++ build tools
+
+## Install
 
 ```powershell
 cargo build --release
-.\target\release\ytmusic-bar.exe
+.\target\release\mediawell.exe
 ```
 
-O menu abre junto com o programa: marque **Iniciar com o WinRust**. Isso copia o programa para `%LOCALAPPDATA%\ytmusic-bar` e cria o mod em `%APPDATA%\WinRust\mods`. Desmarcar remove o mod.
+The menu opens with the program: check **Start with WinRust**. This copies the program to `%LOCALAPPDATA%\mediawell` and adds a mod to `%APPDATA%\WinRust\mods`. Uncheck it to remove the mod.
 
-Para atualizar, feche o widget, abra a versão nova, desmarque e marque a opção de novo.
+To update, close the widget, open the new version, then uncheck and check the option again.
 
-## Usar
+## Usage
 
-| Ação | Resultado |
+| Action | Result |
 |---|---|
-| Clicar na capa ou no título | Abre o player; em um navegador, na aba do YouTube Music |
-| Clicar na linha de progresso | Pula para aquele ponto |
-| Girar a roda do mouse | Muda o volume do player (em um navegador, o volume dele todo) |
-| Arrastar o título | Move o widget; cada barra guarda a sua posição |
-| Botão direito | Configurações |
-| Abrir o programa de novo | Configurações, mesmo sem música tocando |
+| Click the cover or the title | Open the player |
+| Click the progress line | Jump to that point |
+| Turn the mouse wheel | Change the player's volume |
+| Drag the title | Move the widget; each bar keeps its own position |
+| Right-click | Settings |
+| Open the program again | Settings, even when nothing is playing |
 
-Com **Iniciar com o WinRust** marcado, a busca (Win+S) também tem `YTMusic Bar: tocar ou pausar`, `próxima música`, `música anterior`, `ligar ou desligar o som`, `configurar` e `fechar`.
+### Settings
 
-Os atalhos globais vêm desligados; ligue no menu:
+![The right-click menu](docs/menu.png)
 
-| Atalho | Ação |
+They are kept in `%LOCALAPPDATA%\mediawell\settings.txt`.
+
+### Shortcuts and commands
+
+Shortcuts are off until you turn them on in the menu. The commands are in the WinRust search (Win+S) once **Start with WinRust** is checked.
+
+| Shortcut | Command | Result |
+|---|---|---|
+| Ctrl+Alt+Down | MediaWell: play or pause | Play or pause |
+| Ctrl+Alt+Right | MediaWell: next song | Next song |
+| Ctrl+Alt+Left | MediaWell: previous song | Previous song |
+| Ctrl+Alt+Up | MediaWell: mute or unmute | Mute or unmute the player |
+
+`MediaWell: settings` and `MediaWell: close` are there too.
+
+### Command line
+
+| Option | Result |
 |---|---|
-| Ctrl+Alt+Baixo | Tocar ou pausar |
-| Ctrl+Alt+Direita | Próxima música |
-| Ctrl+Alt+Esquerda | Música anterior |
-| Ctrl+Alt+Cima | Ligar ou desligar o som do player |
+| `--quiet` | Start without opening the menu |
+| `--do play` | Send a command to the running widget: `play`, `next`, `previous` or `mute` |
+| `--player name` | Show only the player with this name |
+| `--any` | Show any player |
+| `--status` | List what Windows says is playing (use `cargo run -- --status`) |
+| `--close` | Close the widget |
 
-O widget aparece na barra de cada monitor, desvia dos ícones, encolhe quando falta espaço e fica até o player ser fechado. No menu do botão direito dá para mudar o que aparece, o tamanho, o relevo, se some quando pausado, a roda do mouse, quais players mostrar e em quais barras. Tudo fica em `%LOCALAPPDATA%\ytmusic-bar\settings.txt`.
+## Known limits
 
-| Opção | Efeito |
-|---|---|
-| `--any` | Mostra qualquer player, não só o YouTube Music |
-| `--player nome` | Mostra só o player com esse nome |
-| `--status` | Lista o que o Windows informa estar tocando (use `cargo run -- --status`) |
-| `--quiet` | Inicia sem abrir o menu |
-| `--do play` | Manda um comando ao widget aberto: `play`, `next`, `previous` ou `mute` |
-| `--close` | Fecha o widget |
+- A browser gives its own name, not the site's. MediaWell takes a song with an album for YouTube Music: songs without one count as "YouTube and other sites", and another site that names the album counts as YouTube Music.
+- In a browser, the volume and mute act on the whole browser.
+- Horizontal bars only.
 
-## Limites
-
-- O navegador informa o próprio nome, não o site. O widget reconhece o YouTube Music pelo álbum: faixas sem álbum contam como `YouTube e outros sites`, e outro site que informe o álbum conta como YouTube Music.
-- Só em barras horizontais.
-
-## Testar sem um player
+## Development
 
 ```powershell
-cargo run --example fake_player   # em um terminal
-cargo run -- --quiet --player fake_player # em outro
+cargo test
+cargo run --example fake_player                 # in one terminal: plays silence with song details
+cargo run -- --quiet --player fake_player       # in another
+cargo test preview -- --ignored                 # draws every style to target\preview.bmp
 ```
 
-As cores de texto de cada estilo seguem as do WinRust, para o widget combinar com a barra.
+Issues and pull requests are welcome.
 
-Projeto independente, sem vínculo com o Google, o YouTube ou o WinRust.
+## Credits
 
-## Licença
+The text and accent colors of each style are WinRust's, so the widget matches the bar. The song in the images is made up.
+
+MediaWell is an independent project, not affiliated with WinRust, Google, YouTube or Spotify.
+
+## License
 
 [MIT](LICENSE)

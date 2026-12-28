@@ -19,8 +19,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, PCWSTR, Result, w};
 
 /// The hidden window that runs the program, and the ones on the bars.
-const MAIN: PCWSTR = w!("ytmusic_bar");
-const VIEW: PCWSTR = w!("ytmusic_bar_view");
+const MAIN: PCWSTR = w!("mediawell");
+const VIEW: PCWSTR = w!("mediawell_view");
 const WM_TRACK: u32 = WM_APP + 1;
 const WM_MENU: u32 = WM_APP + 2;
 const WM_REMOTE: u32 = WM_APP + 3;
@@ -30,10 +30,10 @@ const CLOSED_AFTER: Duration = Duration::from_secs(5);
 
 /// The commands that come from outside the widget: the word after `--do` and the key that goes with Ctrl+Alt.
 const REMOTE: [(&str, VIRTUAL_KEY, &str, Command); 4] = [
-    ("play", VK_DOWN, "Ctrl+Alt+Baixo", Command::Toggle),
-    ("next", VK_RIGHT, "Ctrl+Alt+Direita", Command::Next),
-    ("previous", VK_LEFT, "Ctrl+Alt+Esquerda", Command::Previous),
-    ("mute", VK_UP, "Ctrl+Alt+Cima", Command::Mute),
+    ("play", VK_DOWN, "Ctrl+Alt+Down", Command::Toggle),
+    ("next", VK_RIGHT, "Ctrl+Alt+Right", Command::Next),
+    ("previous", VK_LEFT, "Ctrl+Alt+Left", Command::Previous),
+    ("mute", VK_UP, "Ctrl+Alt+Up", Command::Mute),
 ];
 
 static TRACK: Mutex<Option<Track>> = Mutex::new(None);
@@ -117,7 +117,7 @@ pub fn run(player: Option<String>, menu: bool) -> Result<()> {
                 ..Default::default()
             });
         }
-        let hwnd = CreateWindowExW(WS_EX_TOOLWINDOW, MAIN, w!("YTMusic Bar"), WS_POPUP, 0, 0, 0, 0, None, None, Some(instance), None)?;
+        let hwnd = CreateWindowExW(WS_EX_TOOLWINDOW, MAIN, w!("MediaWell"), WS_POPUP, 0, 0, 0, 0, None, None, Some(instance), None)?;
         *PLAYERS.lock().unwrap() = SETTINGS.with_borrow(|s| s.players.clone());
         watch(hwnd, player);
         set_hotkeys(hwnd);
@@ -210,7 +210,7 @@ fn watch(hwnd: HWND, player: Option<String>) {
                 }
                 Command::Mute => {
                     let mute = player::toggle_mute(&track.source).ok().flatten();
-                    mute.map(|mute| if mute { "Sem som" } else { "Som ligado" }.to_string())
+                    mute.map(|mute| if mute { "Muted" } else { "Sound on" }.to_string())
                 }
                 _ => {
                     let _ = media::run(session, track, command);
@@ -388,7 +388,7 @@ fn new_view() -> Option<HWND> {
     let ex = WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE;
     unsafe {
         let instance: HINSTANCE = GetModuleHandleW(None).ok()?.into();
-        CreateWindowExW(ex, VIEW, w!("YTMusic Bar"), WS_POPUP, 0, 0, 0, 0, None, None, Some(instance), None).ok()
+        CreateWindowExW(ex, VIEW, w!("MediaWell"), WS_POPUP, 0, 0, 0, 0, None, None, Some(instance), None).ok()
     }
 }
 
@@ -508,8 +508,8 @@ fn show_menu(hwnd: HWND) {
         Some(Choice::ResetPlace) => set_right(index, 0),
         Some(Choice::Startup) => {
             if let Err(error) = startup::set(!startup::is_on()) {
-                let text = HSTRING::from(format!("Não foi possível mudar o início com o WinRust.\n\n{error}"));
-                unsafe { MessageBoxW(Some(hwnd), &text, w!("YTMusic Bar"), MB_ICONERROR) };
+                let text = HSTRING::from(format!("Could not change starting with WinRust.\n\n{error}"));
+                unsafe { MessageBoxW(Some(hwnd), &text, w!("MediaWell"), MB_ICONERROR) };
             }
         }
         Some(Choice::Quit) => return close(),
@@ -519,8 +519,8 @@ fn show_menu(hwnd: HWND) {
         if SETTINGS.with_borrow(|s| s.hotkeys) != settings.hotkeys && let Ok(main) = unsafe { FindWindowW(MAIN, None) } {
             let taken = set_hotkeys(main);
             if !taken.is_empty() {
-                let text = HSTRING::from(format!("Outro programa já usa: {}", taken.join(", ")));
-                unsafe { MessageBoxW(Some(hwnd), &text, w!("YTMusic Bar"), MB_ICONWARNING) };
+                let text = HSTRING::from(format!("Another program already uses: {}", taken.join(", ")));
+                unsafe { MessageBoxW(Some(hwnd), &text, w!("MediaWell"), MB_ICONWARNING) };
             }
         }
         SETTINGS.with_borrow(Settings::save);

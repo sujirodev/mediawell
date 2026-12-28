@@ -3,6 +3,13 @@
 version = 4
 
 [[package]]
+name = "mediawell"
+version = "0.1.0"
+dependencies = [
+ "windows",
+]
+
+[[package]]
 name = "proc-macro2"
 version = "1.0.113"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -165,11 +172,4 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "186ef23b1710095987bf5281bd19e3669934d4353946f24cbdcfd0ed4f2deff6"
 dependencies = [
  "windows-core",
-]
-
-[[package]]
-name = "ytmusic-bar"
-version = "0.1.0"
-dependencies = [
- "windows",
 ]

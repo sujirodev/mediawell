@@ -1,4 +1,4 @@
-//! What the user chose, in %LOCALAPPDATA%\ytmusic-bar\settings.txt, one `name=value` per line.
+//! What the user chose, in %LOCALAPPDATA%\mediawell\settings.txt, one `name=value` per line.
 use crate::media::Kind;
 use std::path::PathBuf;
 
@@ -135,7 +135,7 @@ fn join<T: ToString>(values: &[T]) -> String {
 }
 
 fn file() -> Option<PathBuf> {
-    Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("ytmusic-bar").join("settings.txt"))
+    Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("mediawell").join("settings.txt"))
 }
 
 #[cfg(test)]

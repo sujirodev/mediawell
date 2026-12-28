@@ -181,7 +181,7 @@ unsafe fn text(dc: HDC, text: &str, mut area: RECT, size: i32, weight: i32, face
         let old = SelectObject(dc, font.into());
         SetTextColor(dc, COLORREF(color.swap_bytes() >> 8)); // GDI wants BBGGRR
         let mut chars: Vec<u16> = text.encode_utf16().collect();
-        DrawTextW(dc, &mut chars, &mut area, align | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+        DrawTextW(dc, &mut chars, &mut area, align | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_NOCLIP | DT_END_ELLIPSIS);
         SelectObject(dc, old);
         let _ = DeleteObject(font.into());
     }
@@ -210,7 +210,7 @@ mod tests {
             0x161618u32, 0x080b09, 0x111219, 0x101114, 0xf7f5f0, 0x1a070d, 0xc0c0c0, 0x263e5c, 0x12141a, 0xf3f3f3, 0x202020, 0x1e1e20, 0xfdf0f5, 0x061e22,
         ];
         let (dpi, width, height) = (144, super::width(Size::Full) * 144 / 96, 72);
-        let track = Track { title: "Canção de teste".into(), artist: "Artista de Teste".into(), end: 100, position: 40, ..Default::default() };
+        let track = Track { title: "Midnight Drive".into(), artist: "The Example Band".into(), end: 100, position: 40, ..Default::default() };
         let cover: Vec<u8> = (0..media::COVER * media::COVER).flat_map(|i| [(i % 128) as u8 * 2, 90, (i / 128) as u8 * 2, 0]).collect();
         let rows = backs.len() as i32;
         let mut sheet: Vec<u8> = Vec::new();

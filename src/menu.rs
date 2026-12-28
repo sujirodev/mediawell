@@ -66,48 +66,48 @@ pub fn ask(owner: HWND, area: RECT, x: i32, settings: &Settings, from: From) -> 
 
 fn fill(b: &mut Builder, menu: HMENU, s: &Settings, from: From) -> Result<()> {
     use Choice::{Hide, Quit, ResetPlace, Set, Startup};
-    b.group(menu, "Mostrar", &[
-        ("Capa", s.cover, Set(|s| s.cover = !s.cover)),
-        ("Artista", s.artist, Set(|s| s.artist = !s.artist)),
-        ("Linha de progresso", s.line, Set(|s| s.line = !s.line)),
+    b.group(menu, "Show", &[
+        ("Cover", s.cover, Set(|s| s.cover = !s.cover)),
+        ("Artist", s.artist, Set(|s| s.artist = !s.artist)),
+        ("Progress line", s.line, Set(|s| s.line = !s.line)),
     ])?;
-    b.group(menu, "Tamanho", &[
-        ("Compacto (só botões)", s.size == Size::Compact, Set(|s| s.size = Size::Compact)),
-        ("Médio", s.size == Size::Medium, Set(|s| s.size = Size::Medium)),
-        ("Completo", s.size == Size::Full, Set(|s| s.size = Size::Full)),
+    b.group(menu, "Size", &[
+        ("Compact (buttons only)", s.size == Size::Compact, Set(|s| s.size = Size::Compact)),
+        ("Medium", s.size == Size::Medium, Set(|s| s.size = Size::Medium)),
+        ("Full", s.size == Size::Full, Set(|s| s.size = Size::Full)),
     ])?;
-    b.group(menu, "Relevo", &[
-        ("Nenhum", s.relief == 0, Set(|s| s.relief = 0)),
-        ("Discreto", s.relief == 1, Set(|s| s.relief = 1)),
-        ("Forte", s.relief == 2, Set(|s| s.relief = 2)),
+    b.group(menu, "Depth", &[
+        ("Flat", s.relief == 0, Set(|s| s.relief = 0)),
+        ("Subtle", s.relief == 1, Set(|s| s.relief = 1)),
+        ("Strong", s.relief == 2, Set(|s| s.relief = 2)),
     ])?;
-    b.group(menu, "Sumir quando pausado", &[
-        ("Nunca", s.hide_after == 0, Set(|s| s.hide_after = 0)),
-        ("Após 30 segundos", s.hide_after == 30, Set(|s| s.hide_after = 30)),
-        ("Após 1 minuto", s.hide_after == 60, Set(|s| s.hide_after = 60)),
-        ("Após 5 minutos", s.hide_after == 300, Set(|s| s.hide_after = 300)),
+    b.group(menu, "Hide when paused", &[
+        ("Never", s.hide_after == 0, Set(|s| s.hide_after = 0)),
+        ("After 30 seconds", s.hide_after == 30, Set(|s| s.hide_after = 30)),
+        ("After 1 minute", s.hide_after == 60, Set(|s| s.hide_after = 60)),
+        ("After 5 minutes", s.hide_after == 300, Set(|s| s.hide_after = 300)),
     ])?;
-    b.group(menu, "Roda do mouse", &[
-        ("Desligada", !s.wheel, Set(|s| s.wheel = false)),
-        ("Volume do player", s.wheel, Set(|s| s.wheel = true)),
+    b.group(menu, "Mouse wheel", &[
+        ("Off", !s.wheel, Set(|s| s.wheel = false)),
+        ("Player volume", s.wheel, Set(|s| s.wheel = true)),
     ])?;
-    b.group(menu, "Mostrar música de", &[
+    b.group(menu, "Show music from", &[
         ("YouTube Music", s.players.contains(&Kind::YouTubeMusic), Set(|s| s.toggle(Kind::YouTubeMusic))),
-        ("YouTube e outros sites", s.players.contains(&Kind::Browser), Set(|s| s.toggle(Kind::Browser))),
+        ("YouTube and other sites", s.players.contains(&Kind::Browser), Set(|s| s.toggle(Kind::Browser))),
         ("Spotify", s.players.contains(&Kind::Spotify), Set(|s| s.toggle(Kind::Spotify))),
-        ("Outros programas", s.players.contains(&Kind::Other), Set(|s| s.toggle(Kind::Other))),
+        ("Other programs", s.players.contains(&Kind::Other), Set(|s| s.toggle(Kind::Other))),
     ])?;
-    let here = [("Voltar à posição padrão", false, ResetPlace), ("Esconder nesta barra", false, Hide)];
+    let here = [("Reset position", false, ResetPlace), ("Hide on this bar", false, Hide)];
     match from {
         From::Program => {}
-        From::Widget => b.group(menu, "Nesta barra", &here)?,
-        From::LastWidget => b.group(menu, "Nesta barra", &here[..1])?,
+        From::Widget => b.group(menu, "This bar", &here)?,
+        From::LastWidget => b.group(menu, "This bar", &here[..1])?,
     }
     if !s.hidden.is_empty() {
-        b.item(menu, "Mostrar em todas as barras", false, Set(|s| s.hidden.clear()))?;
+        b.item(menu, "Show on every bar", false, Set(|s| s.hidden.clear()))?;
     }
     unsafe { AppendMenuW(menu, MF_SEPARATOR, 0, None)? };
-    b.item(menu, "Atalhos de teclado (Ctrl+Alt+setas)", s.hotkeys, Set(|s| s.hotkeys = !s.hotkeys))?;
-    b.item(menu, "Iniciar com o WinRust", startup::is_on(), Startup)?;
-    b.item(menu, "Fechar YTMusic Bar", false, Quit)
+    b.item(menu, "Keyboard shortcuts (Ctrl+Alt+arrows)", s.hotkeys, Set(|s| s.hotkeys = !s.hotkeys))?;
+    b.item(menu, "Start with WinRust", startup::is_on(), Startup)?;
+    b.item(menu, "Close MediaWell", false, Quit)
 }
