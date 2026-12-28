@@ -1,6 +1,6 @@
 [package]
 name = "mediawell"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
 description = "Now-playing widget and media controls for the WinRust taskbar"
 license = "MIT"

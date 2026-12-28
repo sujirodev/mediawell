@@ -55,18 +55,25 @@ fn windows_of(source: &str) -> Vec<(HWND, String)> {
     search.found
 }
 
-/// How well the title of a window or a tab fits the song; 0 = not YouTube Music.
-fn score(title: &str, song: &str) -> i32 {
-    if title.contains("YouTube Music") { 1 + title.contains(song) as i32 } else { 0 }
+/// How well the title of a window or a tab fits the song; 0 = not at all. Spotify's web player names the song and
+/// the artist, but not itself. A player's tab without the song is still better than none.
+fn score(title: &str, track: &Track) -> i32 {
+    let has = |text: &str| !text.is_empty() && title.contains(text);
+    match has(&track.title) {
+        true if has("YouTube") || has("Spotify") || has(&track.artist) => 4,
+        true => 3,
+        false if has("YouTube Music") => 2,
+        false => has("Spotify") as i32,
+    }
 }
 
-/// Brings the player to the front, a browser on its YouTube Music tab. COM must be up.
+/// Brings the player to the front, a browser on the tab that plays the song. COM must be up.
 pub fn open(track: &Track) {
     let windows = windows_of(&track.source);
     let mut best = windows.first().map(|(hwnd, _)| (0, *hwnd, None));
     for (hwnd, title) in &windows {
-        let shown = (score(title, &track.title), *hwnd, None);
-        let tab = best_tab(*hwnd, &track.title).ok().flatten().map(|(score, tab)| (score, *hwnd, Some(tab)));
+        let shown = (score(title, track), *hwnd, None);
+        let tab = best_tab(*hwnd, track).ok().flatten().map(|(score, tab)| (score, *hwnd, Some(tab)));
         for place in [Some(shown), tab].into_iter().flatten() {
             if best.as_ref().is_none_or(|b| place.0 > b.0) {
                 best = Some(place);
@@ -87,7 +94,7 @@ pub fn open(track: &Track) {
 
 /// The tab of a browser window that fits the song best, read from the window's accessibility tree.
 #[allow(non_upper_case_globals)] // Windows' own names, in the match
-fn best_tab(hwnd: HWND, song: &str) -> Result<Option<(i32, IUIAutomationElement)>> {
+fn best_tab(hwnd: HWND, track: &Track) -> Result<Option<(i32, IUIAutomationElement)>> {
     unsafe {
         let automation: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER)?;
         let walker = automation.ControlViewWalker()?;
@@ -104,7 +111,7 @@ fn best_tab(hwnd: HWND, song: &str) -> Result<Option<(i32, IUIAutomationElement)
                 child = walker.GetNextSiblingElement(&element).ok();
                 match element.CurrentControlType()? {
                     UIA_TabItemControlTypeId => {
-                        let score = score(&String::from_utf16_lossy(&element.CurrentName()?), song);
+                        let score = score(&String::from_utf16_lossy(&element.CurrentName()?), track);
                         if score > best.as_ref().map_or(0, |b| b.0) {
                             best = Some((score, element));
                         }
@@ -168,9 +175,15 @@ mod tests {
 
     #[test]
     fn the_song_s_own_tab_wins() {
-        assert_eq!(score("Song | YouTube Music - Playing audio", "Song"), 2);
-        assert_eq!(score("YouTube Music", "Song"), 1);
-        assert_eq!(score("Song - YouTube", "Song"), 0);
+        let track = Track { title: "Song".into(), artist: "Band".into(), ..Default::default() };
+        let score = |title| score(title, &track);
+        assert_eq!(score("Song | YouTube Music - Playing audio"), 4);
+        assert_eq!(score("Song - YouTube"), 4);
+        assert_eq!(score("Song • Band"), 4);
+        assert_eq!(score("Song - Search"), 3);
+        assert_eq!(score("YouTube Music"), 2);
+        assert_eq!(score("Spotify - Web Player"), 1);
+        assert_eq!(score("Other - YouTube"), 0);
     }
 
     #[test]

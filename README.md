@@ -12,7 +12,7 @@ It reads what is playing from the Windows media controls, so there is no account
 - Works with YouTube Music, YouTube and other sites, Spotify and other players that use the Windows media controls. You pick which ones.
 - One widget on the bar of each monitor. It keeps clear of the icons and shrinks when there is little room.
 - Follows your WinRust style: colors, font, corners, and light or dark.
-- A click on the cover opens the player. In a browser it goes to the YouTube Music tab.
+- A click on the cover opens the player. In a browser it goes to the tab that plays the song.
 - Media commands in the WinRust search, and optional global shortcuts.
 - About 3 MB of private memory.
 
