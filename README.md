@@ -1,6 +1,6 @@
 # YTMusic Bar
 
-Mostra o que está tocando no YouTube Music na barra do [WinRust](https://github.com/Lemxy/WinRust), com anterior, play/pause e próxima.
+Mostra o que está tocando no YouTube Music na barra do [WinRust](https://github.com/Lemxy/WinRust), com a capa do álbum, anterior, play/pause e próxima.
 
 Lê a música pelos controles de mídia do Windows: não pede login nem precisa de extensão.
 
@@ -40,6 +40,8 @@ Copy-Item ytmusic-bar.txt "$env:APPDATA\WinRust\mods"
 cargo run --example fake_player   # em um terminal
 cargo run -- --any                # em outro
 ```
+
+As cores de texto de cada estilo seguem as do WinRust, para o widget combinar com a barra.
 
 Projeto independente, sem vínculo com o Google, o YouTube ou o WinRust.
 

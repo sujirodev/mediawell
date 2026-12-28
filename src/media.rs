@@ -1,4 +1,5 @@
 //! Reads and controls what is playing through the Windows media session API.
+use windows::Graphics::Imaging::*;
 use windows::Media::Control::{
     GlobalSystemMediaTransportControlsSession as Session,
     GlobalSystemMediaTransportControlsSessionManager as Manager,
@@ -56,6 +57,38 @@ fn describe(session: &Session) -> Result<Track> {
     })
 }
 
+/// Side of the cover, in pixels.
+pub const COVER: u32 = 128;
+
+/// The album cover as COVER x COVER pixels, 4 bytes each (blue, green, red, unused), top row first.
+pub fn cover(session: &Session) -> Result<Vec<u8>> {
+    let stream = session.TryGetMediaPropertiesAsync()?.join()?.Thumbnail()?.OpenReadAsync()?.join()?;
+    let decoder = BitmapDecoder::CreateAsync(&stream)?.join()?;
+    let (width, height, x, y) = fill(decoder.PixelWidth()?, decoder.PixelHeight()?);
+    let transform = BitmapTransform::new()?;
+    transform.SetScaledWidth(width)?;
+    transform.SetScaledHeight(height)?;
+    transform.SetInterpolationMode(BitmapInterpolationMode::Fant)?;
+    transform.SetBounds(BitmapBounds { X: x, Y: y, Width: COVER, Height: COVER })?;
+    let pixels = decoder
+        .GetPixelDataTransformedAsync(
+            BitmapPixelFormat::Bgra8,
+            BitmapAlphaMode::Ignore,
+            &transform,
+            ExifOrientationMode::IgnoreExifOrientation,
+            ColorManagementMode::DoNotColorManage,
+        )?
+        .join()?;
+    Ok(pixels.DetachPixelData()?.to_vec())
+}
+
+/// Scaled width and height that cover the square, and where the centred square starts.
+fn fill(width: u32, height: u32) -> (u32, u32, u32, u32) {
+    let short = width.min(height);
+    let (width, height) = (width * COVER / short, height * COVER / short);
+    (width, height, (width - COVER) / 2, (height - COVER) / 2)
+}
+
 pub fn run(session: &Session, command: Command) -> Result<bool> {
     match command {
         Command::Previous => session.TrySkipPreviousAsync()?.join(),
@@ -90,6 +123,13 @@ mod tests {
 
     fn track(source: &str, album: &str) -> Track {
         Track { source: source.into(), album: album.into(), title: "Song".into(), ..Default::default() }
+    }
+
+    #[test]
+    fn cover_is_cropped_to_the_centre() {
+        assert_eq!(fill(544, 544), (128, 128, 0, 0));
+        assert_eq!(fill(1280, 720), (227, 128, 49, 0));
+        assert_eq!(fill(100, 200), (128, 256, 0, 64));
     }
 
     #[test]
