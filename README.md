@@ -1,6 +1,6 @@
 # MediaWell
 
-A now-playing widget and media controls that sit in the [WinRust](https://github.com/Lemxy/WinRust) taskbar.
+A now-playing widget and media controls that sit in the [WinRust](https://github.com/HuhDept/WinRust) taskbar.
 
 ![The widget in the taskbar: buttons, cover, title, artist and progress](docs/widget.png)
 
@@ -21,16 +21,15 @@ It reads what is playing from the Windows media controls, so there is no account
 ## Requirements
 
 - Windows 11 and WinRust with `topbar` and `rust-search`
-- To build: [Rust](https://rustup.rs) with the Visual Studio C++ build tools
+- 64-bit Windows (x64) for the ready-made program
 
 ## Install
 
-```powershell
-cargo build --release
-.\target\release\mediawell.exe
-```
+1. Download `mediawell.exe` from the [latest release](https://github.com/sujirodev/mediawell/releases/latest).
+2. Open it. The program is not signed, so Windows may warn you the first time.
+3. The menu opens with the program: check **Start with WinRust**. This copies the program to `%LOCALAPPDATA%\mediawell` and adds a mod to `%APPDATA%\WinRust\mods`. Uncheck it to remove the mod.
 
-The menu opens with the program: check **Start with WinRust**. This copies the program to `%LOCALAPPDATA%\mediawell` and adds a mod to `%APPDATA%\WinRust\mods`. Uncheck it to remove the mod.
+The mod file alone is not enough: it only runs the program, so download the program first.
 
 To update, close the widget, open the new version, then uncheck and check the option again.
 
@@ -83,7 +82,10 @@ Shortcuts are off until you turn them on in the menu. The commands are in the Wi
 
 ## Development
 
+You need [Rust](https://rustup.rs) with the Visual Studio C++ build tools.
+
 ```powershell
+cargo build --release                           # target\release\mediawell.exe
 cargo test
 cargo run --example fake_player                 # in one terminal: plays silence with song details
 cargo run -- --quiet --player fake_player       # in another
