@@ -1,0 +1,184 @@
+//! The player's window and its volume.
+use crate::media::Track;
+use windows::Win32::Foundation::*;
+use windows::Win32::Media::Audio::*;
+use windows::Win32::System::Com::*;
+use windows::Win32::System::Threading::*;
+use windows::Win32::UI::Accessibility::*;
+use windows::Win32::UI::WindowsAndMessaging::*;
+use windows::core::{BOOL, Interface, PWSTR, Result};
+
+/// Whether `program` (chrome, youtube music...) is the one Windows calls `source` in its media controls.
+fn is_player(source: &str, program: &str) -> bool {
+    let source = source.to_lowercase();
+    program.len() > 3 && (source.replace('-', " ").contains(&program.replace('-', " ")) || (program == "firefox" && source == "308046b0af4a39cb"))
+}
+
+/// The program of a process, in lower case and without ".exe".
+fn program(process: u32) -> Option<String> {
+    unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process).ok()?;
+        let mut path = [0u16; 1024];
+        let mut length = path.len() as u32;
+        let read = QueryFullProcessImageNameW(handle, PROCESS_NAME_WIN32, PWSTR(path.as_mut_ptr()), &mut length);
+        let _ = CloseHandle(handle);
+        read.ok()?;
+        let path = String::from_utf16_lossy(&path[..length as usize]).to_lowercase();
+        Some(path.rsplit('\\').next()?.trim_end_matches(".exe").to_string())
+    }
+}
+
+struct Search<'a> {
+    source: &'a str,
+    found: Vec<(HWND, String)>,
+}
+
+/// The player's windows with their titles, the last used first.
+fn windows_of(source: &str) -> Vec<(HWND, String)> {
+    unsafe extern "system" fn each(hwnd: HWND, search: LPARAM) -> BOOL {
+        unsafe {
+            let search = &mut *(search.0 as *mut Search);
+            let mut title = [0u16; 512];
+            let length = GetWindowTextW(hwnd, &mut title) as usize;
+            if length > 0 && IsWindowVisible(hwnd).as_bool() {
+                let mut process = 0;
+                GetWindowThreadProcessId(hwnd, Some(&mut process));
+                if program(process).is_some_and(|p| is_player(search.source, &p)) {
+                    search.found.push((hwnd, String::from_utf16_lossy(&title[..length])));
+                }
+            }
+            true.into()
+        }
+    }
+    let mut search = Search { source, found: Vec::new() };
+    let _ = unsafe { EnumWindows(Some(each), LPARAM(&raw mut search as isize)) };
+    search.found
+}
+
+/// How well the title of a window or a tab fits the song; 0 = not YouTube Music.
+fn score(title: &str, song: &str) -> i32 {
+    if title.contains("YouTube Music") { 1 + title.contains(song) as i32 } else { 0 }
+}
+
+/// Brings the player to the front, a browser on its YouTube Music tab. COM must be up.
+pub fn open(track: &Track) {
+    let windows = windows_of(&track.source);
+    let mut best = windows.first().map(|(hwnd, _)| (0, *hwnd, None));
+    for (hwnd, title) in &windows {
+        let shown = (score(title, &track.title), *hwnd, None);
+        let tab = best_tab(*hwnd, &track.title).ok().flatten().map(|(score, tab)| (score, *hwnd, Some(tab)));
+        for place in [Some(shown), tab].into_iter().flatten() {
+            if best.as_ref().is_none_or(|b| place.0 > b.0) {
+                best = Some(place);
+            }
+        }
+    }
+    let Some((_, hwnd, tab)) = best else { return };
+    unsafe {
+        if let Some(tab) = tab {
+            let _ = tab.GetCurrentPatternAs::<IUIAutomationSelectionItemPattern>(UIA_SelectionItemPatternId).and_then(|t| t.Select());
+        }
+        if IsIconic(hwnd).as_bool() {
+            let _ = ShowWindow(hwnd, SW_RESTORE);
+        }
+        let _ = SetForegroundWindow(hwnd);
+    }
+}
+
+/// The tab of a browser window that fits the song best, read from the window's accessibility tree.
+#[allow(non_upper_case_globals)] // Windows' own names, in the match
+fn best_tab(hwnd: HWND, song: &str) -> Result<Option<(i32, IUIAutomationElement)>> {
+    unsafe {
+        let automation: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER)?;
+        let walker = automation.ControlViewWalker()?;
+        let mut best: Option<(i32, IUIAutomationElement)> = None;
+        let mut left = vec![automation.ElementFromHandle(hwnd)?];
+        let mut seen = 0;
+        while let Some(element) = left.pop() {
+            let mut child = walker.GetFirstChildElement(&element).ok();
+            while let Some(element) = child {
+                seen += 1;
+                if seen > 2000 {
+                    return Ok(best);
+                }
+                child = walker.GetNextSiblingElement(&element).ok();
+                match element.CurrentControlType()? {
+                    UIA_TabItemControlTypeId => {
+                        let score = score(&String::from_utf16_lossy(&element.CurrentName()?), song);
+                        if score > best.as_ref().map_or(0, |b| b.0) {
+                            best = Some((score, element));
+                        }
+                    }
+                    UIA_DocumentControlTypeId => {} // the page itself: large, and the tabs are not there
+                    _ => left.push(element),
+                }
+            }
+        }
+        Ok(best)
+    }
+}
+
+/// The player's own volume controls, not the whole system's. A program may have several. COM must be up.
+fn volumes(source: &str) -> Result<Vec<ISimpleAudioVolume>> {
+    unsafe {
+        let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+        let manager: IAudioSessionManager2 = devices.GetDefaultAudioEndpoint(eRender, eMultimedia)?.Activate(CLSCTX_ALL, None)?;
+        let sessions = manager.GetSessionEnumerator()?;
+        let mut found = Vec::new();
+        for i in 0..sessions.GetCount()? {
+            let session = sessions.GetSession(i)?;
+            let process = session.cast::<IAudioSessionControl2>()?.GetProcessId().unwrap_or(0);
+            if program(process).is_some_and(|p| is_player(source, &p)) {
+                found.push(session.cast()?);
+            }
+        }
+        Ok(found)
+    }
+}
+
+/// Returns the new volume, 0 to 1.
+pub fn change_volume(source: &str, step: f32) -> Result<Option<f32>> {
+    let volumes = volumes(source)?;
+    let Some(first) = volumes.first() else { return Ok(None) };
+    unsafe {
+        let level = (first.GetMasterVolume()? + step).clamp(0.0, 1.0);
+        for volume in &volumes {
+            volume.SetMasterVolume(level, std::ptr::null())?;
+        }
+        Ok(Some(level))
+    }
+}
+
+/// Returns whether the player is silent now.
+pub fn toggle_mute(source: &str) -> Result<Option<bool>> {
+    let volumes = volumes(source)?;
+    let Some(first) = volumes.first() else { return Ok(None) };
+    unsafe {
+        let mute = !first.GetMute()?.as_bool();
+        for volume in &volumes {
+            volume.SetMute(mute, std::ptr::null())?;
+        }
+        Ok(Some(mute))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_song_s_own_tab_wins() {
+        assert_eq!(score("Song | YouTube Music - Playing audio", "Song"), 2);
+        assert_eq!(score("YouTube Music", "Song"), 1);
+        assert_eq!(score("Song - YouTube", "Song"), 0);
+    }
+
+    #[test]
+    fn programs_match_their_media_name() {
+        assert!(is_player("Chrome", "chrome"));
+        assert!(is_player("MSEdge", "msedge"));
+        assert!(is_player("308046B0AF4A39CB", "firefox"));
+        assert!(is_player("com.github.th-ch.youtube-music", "youtube music"));
+        assert!(!is_player("Chrome", "explorer"));
+    }
+}

@@ -3,22 +3,22 @@ use std::path::PathBuf;
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows::core::w;
 
-/// WinRust's styles with their text and secondary text colours (RRGGBB), so the widget reads like the rest of the bar.
-pub const STYLES: [(&str, u32, u32); 14] = [
-    ("normal", 0xf5f5f7, 0x8e8e93),
-    ("terminal", 0xcce8d4, 0x62846c),
-    ("dock", 0xf0f1f6, 0x8a8ea0),
-    ("tiling", 0xe0e2e7, 0x787d8a),
-    ("road", 0x1c1a16, 0x7c7568),
-    ("ruby", 0xfceef1, 0xb27e8b),
-    ("win98", 0x000000, 0x404040),
-    ("win7", 0xffffff, 0xb8c9de),
-    ("win7-dark", 0xf3f5f9, 0x969eae),
-    ("win11-light", 0x1a1a1a, 0x616161),
-    ("win11-dark", 0xffffff, 0x9d9d9d),
-    ("oxid", 0xf2f2f7, 0x98989e),
-    ("sakura", 0x3a1828, 0x8e5c70),
-    ("lagoon", 0xe2faf7, 0x80b0b2),
+/// WinRust's styles with their text, secondary text and accent colours (RRGGBB), so the widget reads like the rest of the bar.
+pub const STYLES: [(&str, u32, u32, u32); 14] = [
+    ("normal", 0xf5f5f7, 0x8e8e93, 0x0a84ff),
+    ("terminal", 0xcce8d4, 0x62846c, 0x4ade80),
+    ("dock", 0xf0f1f6, 0x8a8ea0, 0x7c86ff),
+    ("tiling", 0xe0e2e7, 0x787d8a, 0xf5b652),
+    ("road", 0x1c1a16, 0x7c7568, 0xb08634),
+    ("ruby", 0xfceef1, 0xb27e8b, 0xe83454),
+    ("win98", 0x000000, 0x404040, 0x000080),
+    ("win7", 0xffffff, 0xb8c9de, 0x70c8ff),
+    ("win7-dark", 0xf3f5f9, 0x969eae, 0x589cff),
+    ("win11-light", 0x1a1a1a, 0x616161, 0x0067c0),
+    ("win11-dark", 0xffffff, 0x9d9d9d, 0x60cdff),
+    ("oxid", 0xf2f2f7, 0x98989e, 0x0a84ff),
+    ("sakura", 0x3a1828, 0x8e5c70, 0xd63379),
+    ("lagoon", 0xe2faf7, 0x80b0b2, 0x2dd4bf),
 ];
 
 #[derive(Debug, PartialEq)]
@@ -26,6 +26,7 @@ pub struct Theme {
     pub text: u32,
     pub dim: u32,
     pub icon: u32,
+    pub accent: u32,
     pub square: bool,
     pub font: String,
 }
@@ -39,7 +40,7 @@ pub fn parse(read: impl Fn(&str) -> Option<String>, light: bool) -> Theme {
     let (style, colors) = followed_look(&read, light)
         .unwrap_or_else(|| (read("style.txt").unwrap_or_default(), read("colors.txt").unwrap_or_default()));
     let style = style.trim().to_lowercase();
-    let &(style, text, dim) = STYLES.iter().find(|s| s.0 == style).unwrap_or(&STYLES[0]);
+    let &(style, text, dim, accent) = STYLES.iter().find(|s| s.0 == style).unwrap_or(&STYLES[0]);
     let color = |name: &str| {
         let value = colors.split(['\n', ';']).filter_map(|l| l.split_once('=')).find(|(key, _)| key.trim() == name)?.1;
         u32::from_str_radix(value.trim(), 16).ok().filter(|c| *c <= 0xffffff)
@@ -61,7 +62,7 @@ pub fn parse(read: impl Fn(&str) -> Option<String>, light: bool) -> Theme {
         }
         .into()
     });
-    Theme { text, dim: color("dim").or(own_text).unwrap_or(dim), icon: color("icon").unwrap_or(text), square, font }
+    Theme { text, dim: color("dim").or(own_text).unwrap_or(dim), icon: color("icon").unwrap_or(text), accent: color("accent").unwrap_or(accent), square, font }
 }
 
 /// "Follow Windows": a pair of looks, for light and dark. A name that starts with a tab is a built-in style, the others

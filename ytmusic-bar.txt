@@ -1,5 +1,9 @@
 # name: YTMusic Bar
 # description: now-playing widget for the WinRust taskbar, for YouTube Music
-startup YTMusic Bar = "%LOCALAPPDATA%\ytmusic-bar\ytmusic-bar.exe"
-command YTMusic Bar: open = "%LOCALAPPDATA%\ytmusic-bar\ytmusic-bar.exe"
-command YTMusic Bar: close = "%LOCALAPPDATA%\ytmusic-bar\ytmusic-bar.exe" --close
+startup YTMusic Bar = "%LOCALAPPDATA%\ytmusic-bar\ytmusic-bar.exe" --quiet
+command YTMusic Bar: configurar = "%LOCALAPPDATA%\ytmusic-bar\ytmusic-bar.exe"
+command YTMusic Bar: fechar = "%LOCALAPPDATA%\ytmusic-bar\ytmusic-bar.exe" --close
+command YTMusic Bar: tocar ou pausar = "%LOCALAPPDATA%\ytmusic-bar\ytmusic-bar.exe" --do play
+command YTMusic Bar: próxima música = "%LOCALAPPDATA%\ytmusic-bar\ytmusic-bar.exe" --do next
+command YTMusic Bar: música anterior = "%LOCALAPPDATA%\ytmusic-bar\ytmusic-bar.exe" --do previous
+command YTMusic Bar: ligar ou desligar o som = "%LOCALAPPDATA%\ytmusic-bar\ytmusic-bar.exe" --do mute
