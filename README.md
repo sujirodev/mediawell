@@ -18,6 +18,18 @@ It reads what is playing from the Windows media controls, so there is no account
 
 ![The widget in the 14 WinRust styles](docs/styles.png)
 
+## Tested players
+
+| Player | Menu option |
+|---|---|
+| YouTube Music, in Google Chrome | YouTube Music |
+| YouTube, in Google Chrome | YouTube and other sites |
+| Spotify | Spotify |
+
+Other browsers and players that use the Windows media controls should work too, but have not been tested yet. If you try one, [open an issue](https://github.com/sujirodev/mediawell/issues) and tell how it went.
+
+Only YouTube Music is shown at first: turn on the others under **Show music from** in the menu.
+
 ## Requirements
 
 - Windows 11 and WinRust with `topbar` and `rust-search`
