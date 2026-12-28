@@ -49,7 +49,7 @@ impl Default for Settings {
             hide_after: 0,
             wheel: true,
             hotkeys: false,
-            players: vec![Kind::YouTubeMusic],
+            players: KINDS.map(|(_, kind)| kind).to_vec(),
             right: Vec::new(),
             hidden: Vec::new(),
         }
