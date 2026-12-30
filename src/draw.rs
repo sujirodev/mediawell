@@ -229,6 +229,9 @@ unsafe fn draw_cover(dc: HDC, picture: &[u8], x: i32, y: i32, size: i32, round: 
 
 #[allow(clippy::too_many_arguments)]
 unsafe fn text(dc: HDC, text: &str, mut area: RECT, size: i32, weight: i32, face: PCWSTR, color: u32, align: DRAW_TEXT_FORMAT) {
+    if text.is_empty() {
+        return;
+    }
     unsafe {
         let font = CreateFontW(-size, 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, 0, face);
         let old = SelectObject(dc, font.into());
@@ -266,6 +269,17 @@ mod tests {
         }
         // no room: the buttons matter more
         assert!(Layout::new(LEAST_WIDTH, 48, 96, true, 2, &Settings::default()).dots.is_none());
+    }
+
+    /// Windows reads the text even when it has no length, and an empty Vec points nowhere.
+    #[test]
+    fn a_song_without_an_artist_does_not_crash() {
+        unsafe {
+            let dc = CreateCompatibleDC(None);
+            let area = RECT { left: 0, top: 0, right: 100, bottom: 20 };
+            text(dc, "", area, 12, 400, w!("Segoe UI"), 0, DT_LEFT);
+            let _ = DeleteDC(dc);
+        }
     }
 
     /// Every WinRust style in one picture: `cargo test preview -- --ignored`, then open target\preview.bmp.

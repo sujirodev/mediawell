@@ -14,7 +14,7 @@ It reads what is playing from the Windows media controls, so there is no account
 - One widget on the bar of each monitor. It keeps clear of the icons and shrinks when there is little room.
 - Follows your WinRust style: colors, font, corners, and light or dark.
 - A click on the cover opens the player. In a browser it goes to the tab that plays the song.
-- With [TVWell](https://github.com/sujirodev/tvwell), what plays on a Google TV or Android TV too: the wheel changes the TV's volume and a click opens the remote. To leave the TV out, uncheck it in **Show music from**.
+- Shows and controls what plays on your TV too, [with TVWell](#with-tvwell).
 - Media commands in the WinRust search, and optional global shortcuts.
 - About 3 MB of private memory.
 
@@ -58,6 +58,22 @@ To update, close the widget, open the new version, then uncheck and check the op
 | Drag the title | Move the widget; each bar keeps its own position |
 | Right-click | Settings |
 | Open the program again | Settings, even when nothing is playing |
+
+### With TVWell
+
+[TVWell](https://github.com/sujirodev/tvwell) is a Google TV and Android TV remote for the WinRust taskbar. With both open, the TV is one more player here, with a dot of its own:
+
+![A song in Chrome, and one on the TV](docs/players.png)
+
+| Action | Result |
+|---|---|
+| Buttons and progress line | Control what plays on the TV |
+| Turn the mouse wheel | Change the TV's volume |
+| Click the title | Open or close the TV's remote |
+
+There is nothing to set up: pair the TV in TVWell and play something. YouTube works; what other apps show depends on what they tell the TV, see [TVWell's limits](https://github.com/sujirodev/tvwell#known-limits). To leave the TV out, uncheck **Show music from > The TV (with TVWell)**.
+
+Each one works without the other.
 
 ### Settings
 
