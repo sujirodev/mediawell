@@ -83,6 +83,12 @@ fn empty_runs(pixels: &[[u8; 4]], width: usize, height: usize, pad: usize) -> Ve
     runs
 }
 
+/// The spans without the part from `left` to `right`, which something else covers.
+pub fn without(spans: &[(i32, i32)], left: i32, right: i32) -> Vec<(i32, i32)> {
+    let parts = spans.iter().flat_map(|&(from, to)| [(from, to.min(left)), (from.max(right), to)]);
+    parts.filter(|(from, to)| to > from).collect()
+}
+
 /// Where a widget that wants its right edge at `right` goes: the span with the most room for it, then the nearest.
 /// Narrower than `width` if it must be, None when not even `least` fits.
 pub fn fit(spans: &[(i32, i32)], right: i32, width: i32, least: i32) -> Option<(i32, i32)> {
@@ -108,6 +114,12 @@ mod tests {
             }
         }
         assert_eq!(empty_runs(&pixels, width, height, 5), [(0, 85), (115, 200)]);
+    }
+
+    #[test]
+    fn keeps_clear_of_another_widget() {
+        assert_eq!(without(&[(0, 100), (150, 600)], 300, 400), [(0, 100), (150, 300), (400, 600)]);
+        assert_eq!(without(&[(0, 100)], 0, 200), []);
     }
 
     #[test]

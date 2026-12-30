@@ -95,6 +95,7 @@ fn fill(b: &mut Builder, menu: HMENU, s: &Settings, from: From) -> Result<()> {
         ("YouTube Music", s.players.contains(&Kind::YouTubeMusic), Set(|s| s.toggle(Kind::YouTubeMusic))),
         ("YouTube and other sites", s.players.contains(&Kind::Browser), Set(|s| s.toggle(Kind::Browser))),
         ("Spotify", s.players.contains(&Kind::Spotify), Set(|s| s.toggle(Kind::Spotify))),
+        ("The TV (with TVWell)", s.players.contains(&Kind::Tv), Set(|s| s.toggle(Kind::Tv))),
         ("Other programs", s.players.contains(&Kind::Other), Set(|s| s.toggle(Kind::Other))),
     ])?;
     let here = [("Reset position", false, ResetPlace), ("Hide on this bar", false, Hide)];

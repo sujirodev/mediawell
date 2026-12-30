@@ -13,6 +13,8 @@ pub struct Track {
     pub title: String,
     pub artist: String,
     pub album: String,
+    /// The name TVWell gives for the TV, empty for the other players.
+    pub tv: String,
     pub playing: bool,
     /// Where the song starts, ends and was at the moment `at`, in units of 100 ns; `end` is 0 when the player does not say.
     pub start: i64,
@@ -23,6 +25,33 @@ pub struct Track {
 }
 
 impl Track {
+    pub fn on_tv(&self) -> bool {
+        self.source.to_lowercase().contains("tvwell")
+    }
+
+    /// Where it plays, for the user to read.
+    pub fn origin(&self) -> String {
+        let source = self.source.to_lowercase();
+        let known = [
+            ("chrome", "Chrome"),
+            ("msedge", "Edge"),
+            ("brave", "Brave"),
+            ("vivaldi", "Vivaldi"),
+            ("opera", "Opera"),
+            ("firefox", "Firefox"),
+            ("308046b0af4a39cb", "Firefox"),
+            ("spotify", "Spotify"),
+        ];
+        if self.on_tv() {
+            return if self.tv.is_empty() { "TV".into() } else { self.tv.clone() };
+        }
+        if let Some((_, name)) = known.iter().find(|(part, _)| source.contains(part)) {
+            return name.to_string();
+        }
+        let name = self.source.rsplit(['!', '\\']).next().unwrap_or_default();
+        name.strip_suffix(".exe").unwrap_or(name).to_string()
+    }
+
     /// How much has played by `now`, 0 to 1.
     pub fn progress(&self, now: i64) -> Option<f64> {
         let length = self.end - self.start;
@@ -43,6 +72,8 @@ pub enum Command {
     Mute,
     /// Shows the player's window.
     Open,
+    /// To the next player.
+    Switch,
 }
 
 pub struct Media {
@@ -72,8 +103,11 @@ fn describe(session: &Session) -> Result<Track> {
     let info = session.TryGetMediaPropertiesAsync()?.join()?;
     let playback = session.GetPlaybackInfo()?;
     let timeline = session.GetTimelineProperties()?;
+    let source = session.SourceAppUserModelId()?.to_string_lossy();
+    let tv = if source.to_lowercase().contains("tvwell") { info.AlbumArtist()?.to_string_lossy() } else { String::new() };
     Ok(Track {
-        source: session.SourceAppUserModelId()?.to_string_lossy(),
+        source,
+        tv,
         title: info.Title()?.to_string_lossy(),
         artist: info.Artist()?.to_string_lossy(),
         album: info.AlbumTitle()?.to_string_lossy(),
@@ -118,21 +152,22 @@ fn fill(width: u32, height: u32) -> (u32, u32, u32, u32) {
     (width, height, (width - COVER) / 2, (height - COVER) / 2)
 }
 
-pub fn run(session: &Session, track: &Track, command: Command) -> Result<bool> {
+/// Does not wait for the player: a browser may take seconds to answer.
+pub fn run(session: &Session, track: &Track, command: Command) -> Result<()> {
     match command {
-        Command::Previous => session.TrySkipPreviousAsync()?.join(),
-        Command::Toggle => session.TryTogglePlayPauseAsync()?.join(),
-        Command::Next => session.TrySkipNextAsync()?.join(),
+        Command::Previous => drop(session.TrySkipPreviousAsync()?),
+        Command::Toggle => drop(session.TryTogglePlayPauseAsync()?),
+        Command::Next => drop(session.TrySkipNextAsync()?),
         Command::Seek(part) => {
             let to = track.start + ((track.end - track.start) as f64 * part) as i64;
-            session.TryChangePlaybackPositionAsync(to)?.join()
+            drop(session.TryChangePlaybackPositionAsync(to)?);
         }
         Command::Open => {
             crate::player::open(track);
-            Ok(true)
         }
-        Command::Volume(_) | Command::Mute => Ok(false), // not the session's: see player
+        Command::Volume(_) | Command::Mute | Command::Switch => {} // not the session's: see player and widget
     }
+    Ok(())
 }
 
 /// Where the sound comes from, as far as Windows tells.
@@ -142,6 +177,8 @@ pub enum Kind {
     /// YouTube and every other site.
     Browser,
     Spotify,
+    /// What TVWell says that the TV plays.
+    Tv,
     Other,
 }
 
@@ -149,7 +186,9 @@ pub enum Kind {
 pub fn kind(track: &Track) -> Kind {
     let source = track.source.to_lowercase();
     let has = |names: &[&str]| names.iter().any(|name| source.contains(name));
-    if has(&["youtube-music", "youtube music", "ytmusic"]) {
+    if track.on_tv() {
+        Kind::Tv
+    } else if has(&["youtube-music", "youtube music", "ytmusic"]) {
         Kind::YouTubeMusic
     } else if has(&["spotify"]) {
         Kind::Spotify
@@ -160,11 +199,19 @@ pub fn kind(track: &Track) -> Kind {
     }
 }
 
-/// The playing track wins over a paused one.
-pub fn pick(tracks: Vec<(Session, Track)>, wanted: impl Fn(&Track) -> bool) -> Option<(Session, Track)> {
+/// One track for each player, always in the same order.
+pub fn players(tracks: Vec<(Session, Track)>, wanted: impl Fn(&Track) -> bool) -> Vec<(Session, Track)> {
     let mut found: Vec<_> = tracks.into_iter().filter(|(_, t)| !t.title.is_empty() && wanted(t)).collect();
-    found.sort_by_key(|(_, t)| !t.playing);
-    found.into_iter().next()
+    found.sort_by(|(_, a), (_, b)| (&a.source, !a.playing).cmp(&(&b.source, !b.playing)));
+    found.dedup_by(|(_, b), (_, a)| a.source == b.source);
+    found
+}
+
+/// Which one to show: the player the user chose, or else one that plays, or else any. Between equals, the one in `shown`.
+pub fn pick(tracks: &[&Track], chosen: Option<&str>, shown: Option<&str>) -> Option<usize> {
+    let is = |t: &Track, source: Option<&str>| Some(t.source.as_str()) == source;
+    let order = |t: &Track| (!is(t, chosen), !t.playing, !is(t, shown));
+    (0..tracks.len()).min_by_key(|i| order(tracks[*i]))
 }
 
 /// Between two songs a player may report nothing for a moment. Whether that may be the case: the player of `shown` is
@@ -211,6 +258,28 @@ mod tests {
     }
 
     #[test]
+    fn the_chosen_player_stays() {
+        let (mut chrome, mut tv) = (track("Chrome", ""), track("tvwell.exe", ""));
+        tv.playing = true;
+        assert_eq!(pick(&[&chrome, &tv], None, Some("Chrome")), Some(1));
+        assert_eq!(pick(&[&chrome, &tv], Some("Chrome"), Some("Chrome")), Some(0));
+        chrome.playing = true;
+        assert_eq!(pick(&[&chrome, &tv], None, None), Some(0));
+        assert_eq!(pick(&[&chrome, &tv], None, Some("tvwell.exe")), Some(1));
+        assert_eq!(pick(&[&chrome, &tv], Some("gone"), None), Some(0));
+        assert_eq!(pick(&[], None, None), None);
+    }
+
+    #[test]
+    fn players_have_a_name_to_read() {
+        assert_eq!(track("Chrome", "").origin(), "Chrome");
+        assert_eq!(track("vlc.exe", "").origin(), "vlc");
+        assert_eq!(track("Some.Player_abc!App", "").origin(), "App");
+        assert_eq!(track("tvwell.exe", "").origin(), "TV");
+        assert_eq!(Track { tv: "Bedroom".into(), ..track("tvwell.exe", "") }.origin(), "Bedroom");
+    }
+
+    #[test]
     fn players_are_told_apart() {
         assert_eq!(kind(&track("Chrome", "Album")), Kind::YouTubeMusic);
         assert_eq!(kind(&track("Chrome", "")), Kind::Browser);
@@ -218,5 +287,6 @@ mod tests {
         assert_eq!(kind(&track("Spotify.exe", "Album")), Kind::Spotify);
         assert_eq!(kind(&track("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", "")), Kind::Spotify);
         assert_eq!(kind(&track("vlc.exe", "Album")), Kind::Other);
+        assert_eq!(kind(&track("tvwell.exe", "Album")), Kind::Tv);
     }
 }

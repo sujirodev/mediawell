@@ -15,9 +15,20 @@ const MARGIN: i32 = 6;
 const PAD: i32 = MARGIN + 4;
 const BUTTON: i32 = 32;
 
-pub fn width(size: Size) -> i32 {
+/// A dot for each player, and the room between two.
+const DOT: i32 = 6;
+const GAP: i32 = 5;
+/// More players than this show no more dots.
+const MOST_DOTS: usize = 5;
+
+/// The room the dots take. None are needed for a single player.
+fn dots_width(players: usize) -> i32 {
+    if players < 2 { 0 } else { players.min(MOST_DOTS) as i32 * (DOT + GAP) - GAP + 14 }
+}
+
+pub fn width(size: Size, players: usize) -> i32 {
     match size {
-        Size::Compact => LEAST_WIDTH,
+        Size::Compact => LEAST_WIDTH + dots_width(players),
         Size::Medium => 250,
         Size::Full => 356,
     }
@@ -34,11 +45,17 @@ pub struct Layout {
     pub buttons: [RECT; 3],
     pub cover: Option<RECT>,
     pub words: Option<Words>,
+    /// The part to click for the next player, with the dots in the middle.
+    pub dots: Option<RECT>,
 }
 
 impl Layout {
-    pub fn new(width: i32, height: i32, dpi: i32, picture: bool, settings: &Settings) -> Self {
+    pub fn new(width: i32, height: i32, dpi: i32, picture: bool, players: usize, settings: &Settings) -> Self {
         let px = |v: i32| v * dpi / 96;
+        let end = width - px(PAD - 4); // the well's own edge
+        let dots = RECT { left: end - px(dots_width(players)), top: 0, right: end, bottom: height };
+        let dots = (players > 1 && dots.left >= px(PAD + BUTTON * 3)).then_some(dots);
+        let width = dots.map_or(width, |d| d.left + px(PAD));
         let buttons = [0, 1, 2].map(|i| RECT { left: px(PAD + BUTTON * i), top: 0, right: px(PAD + BUTTON * (i + 1)), bottom: height });
         let mut left = px(PAD + BUTTON * 3 + 6);
         let top = (height - px(COVER)) / 2;
@@ -54,13 +71,14 @@ impl Layout {
             artist: settings.artist.then(|| row(-3, 13)),
             line: settings.line.then(|| row(14, 16)),
         });
-        Self { buttons, cover, words }
+        Self { buttons, cover, words, dots }
     }
 }
 
-/// Draws the widget over the bar's background, which `pixels` (the bitmap behind `dc`) already holds.
+/// Draws the widget over the bar's background, which `pixels` (the bitmap behind `dc`) already holds. `players`: how
+/// many there are and which one this is.
 #[allow(clippy::too_many_arguments)]
-pub unsafe fn render(dc: HDC, pixels: &mut [[u8; 4]], width: i32, height: i32, dpi: i32, track: &Track, note: Option<&str>, now: i64, picture: Option<&[u8]>, theme: &Theme, settings: &Settings) {
+pub unsafe fn render(dc: HDC, pixels: &mut [[u8; 4]], width: i32, height: i32, dpi: i32, track: &Track, note: Option<&str>, now: i64, picture: Option<&[u8]>, theme: &Theme, players: (usize, usize), settings: &Settings) {
     let px = |v: i32| v * dpi / 96;
     let [b, g, r, _] = pixels[(height / 2 * width) as usize];
     let back = brightness(u32::from_be_bytes([0, r, g, b]));
@@ -77,18 +95,33 @@ pub unsafe fn render(dc: HDC, pixels: &mut [[u8; 4]], width: i32, height: i32, d
     unsafe {
         SetBkMode(dc, TRANSPARENT);
         let play = if track.playing { "\u{e769}" } else { "\u{e768}" };
-        let layout = Layout::new(width, height, dpi, picture.is_some(), settings);
+        let layout = Layout::new(width, height, dpi, picture.is_some() || track.on_tv(), players.0, settings);
         for (icon, area) in ["\u{e892}", play, "\u{e893}"].into_iter().zip(layout.buttons) {
             text(dc, icon, area, px(16), 400, w!("Segoe MDL2 Assets"), icon_ink, DT_CENTER);
         }
-        if let (Some(picture), Some(area)) = (picture, layout.cover) {
-            draw_cover(dc, picture, area.left, area.top, area.right - area.left, if theme.square { 0 } else { px(6) });
+        match (picture, layout.cover) {
+            (Some(picture), Some(area)) => draw_cover(dc, picture, area.left, area.top, area.right - area.left, if theme.square { 0 } else { px(6) }),
+            (None, Some(area)) => text(dc, "\u{e7f4}", area, px(20), 400, w!("Segoe MDL2 Assets"), artist_ink, DT_CENTER),
+            _ => {}
+        }
+        if let Some(area) = layout.dots {
+            let count = players.0.min(MOST_DOTS) as i32;
+            let left = (area.left + area.right - px(count * (DOT + GAP) - GAP)) / 2;
+            for i in 0..count {
+                let (x, y) = (left + px(i * (DOT + GAP)), (height - px(DOT)) / 2);
+                let here = i == (players.1 as i32).min(count - 1);
+                let color = if here { theme.accent } else { blend([r, g, b], artist_ink) };
+                dot(dc, RECT { left: x, top: y, right: x + px(DOT), bottom: y + px(DOT) }, color, theme.square);
+            }
         }
         if let Some(Words { title, artist, line }) = layout.words {
             let (first, second) = if artist.is_some() { (None, note) } else { (note, None) };
             text(dc, first.unwrap_or(&track.title), title, px(14), 600, font, title_ink, DT_LEFT);
             if let Some(artist) = artist {
-                text(dc, second.unwrap_or(&track.artist), artist, px(12), 400, font, artist_ink, DT_LEFT);
+                // with one player it is plain where the song plays, except when that is another room
+                let origin = if players.0 > 1 || track.on_tv() { track.origin() } else { String::new() };
+                let parts: Vec<&str> = [origin.as_str(), &track.artist].into_iter().filter(|p| !p.is_empty()).collect();
+                text(dc, second.unwrap_or(&parts.join(" \u{b7} ")), artist, px(12), 400, font, artist_ink, DT_LEFT);
             }
             if let (Some(part), Some(line)) = (track.progress(now), line) {
                 let played = line.left + ((line.right - line.left) as f64 * part).round() as i32;
@@ -104,6 +137,26 @@ unsafe fn bar(dc: HDC, area: RECT, color: u32) {
         let brush = CreateSolidBrush(COLORREF(color.swap_bytes() >> 8));
         FillRect(dc, &area, brush);
         let _ = DeleteObject(brush.into());
+    }
+}
+
+/// GDI draws no smooth circles, so each pixel is mixed by how much of it the dot covers.
+unsafe fn dot(dc: HDC, area: RECT, color: u32, square: bool) {
+    if square {
+        return unsafe { bar(dc, area, color) };
+    }
+    let radius = (area.right - area.left) as f32 / 2.0;
+    let [_, r, g, b] = color.to_be_bytes();
+    for y in area.top..area.bottom {
+        for x in area.left..area.right {
+            let far = ((x - area.left) as f32 + 0.5 - radius).hypot((y - area.top) as f32 + 0.5 - radius);
+            let part = (radius - far + 0.5).clamp(0.0, 1.0);
+            unsafe {
+                let back = GetPixel(dc, x, y).0.to_le_bytes(); // red first
+                let mix = |back: u8, ink: u8| (back as f32 + (ink as f32 - back as f32) * part).round() as u8;
+                let _ = SetPixelV(dc, x, y, COLORREF(u32::from_le_bytes([mix(back[0], r), mix(back[1], g), mix(back[2], b), 0])));
+            }
+        }
     }
 }
 
@@ -194,11 +247,25 @@ mod tests {
 
     #[test]
     fn a_narrow_widget_keeps_its_buttons() {
-        let full = Layout::new(width(Size::Full), 48, 96, true, &Settings::default());
-        assert!(full.cover.is_some() && full.words.is_some());
-        let least = Layout::new(width(Size::Compact), 48, 96, true, &Settings::default());
+        let full = Layout::new(width(Size::Full, 1), 48, 96, true, 1, &Settings::default());
+        assert!(full.cover.is_some() && full.words.is_some() && full.dots.is_none());
+        let least = Layout::new(width(Size::Compact, 1), 48, 96, true, 1, &Settings::default());
         assert!(least.cover.is_none() && least.words.is_none());
         assert!(least.buttons[2].right <= LEAST_WIDTH);
+    }
+
+    #[test]
+    fn the_dots_have_their_own_place() {
+        for size in [Size::Compact, Size::Medium, Size::Full] {
+            for players in [2, 3, 9] {
+                let layout = Layout::new(width(size, players), 48, 96, true, players, &Settings::default());
+                let dots = layout.dots.unwrap();
+                assert!(layout.buttons[2].right <= dots.left && dots.right < width(size, players));
+                assert!(layout.words.is_none_or(|w| w.title.right <= dots.left));
+            }
+        }
+        // no room: the buttons matter more
+        assert!(Layout::new(LEAST_WIDTH, 48, 96, true, 2, &Settings::default()).dots.is_none());
     }
 
     /// Every WinRust style in one picture: `cargo test preview -- --ignored`, then open target\preview.bmp.
@@ -209,7 +276,7 @@ mod tests {
         let backs = [
             0x161618u32, 0x080b09, 0x111219, 0x101114, 0xf7f5f0, 0x1a070d, 0xc0c0c0, 0x263e5c, 0x12141a, 0xf3f3f3, 0x202020, 0x1e1e20, 0xfdf0f5, 0x061e22,
         ];
-        let (dpi, width, height) = (144, super::width(Size::Full) * 144 / 96, 72);
+        let (dpi, width, height) = (144, super::width(Size::Full, 2) * 144 / 96, 72);
         let track = Track { title: "Midnight Drive".into(), artist: "The Example Band".into(), end: 100, position: 40, ..Default::default() };
         let cover: Vec<u8> = (0..media::COVER * media::COVER).flat_map(|i| [(i % 128) as u8 * 2, 90, (i / 128) as u8 * 2, 0]).collect();
         let rows = backs.len() as i32;
@@ -223,7 +290,7 @@ mod tests {
                 let old = SelectObject(dc, bitmap.into());
                 let pixels = std::slice::from_raw_parts_mut(bits.cast::<[u8; 4]>(), (width * height) as usize);
                 pixels.fill(back.to_le_bytes());
-                render(dc, pixels, width, height, dpi, &track, None, 0, Some(&cover), &theme, &Settings::default());
+                render(dc, pixels, width, height, dpi, &track, None, 0, Some(&cover), &theme, (2, 0), &Settings::default());
                 let _ = GdiFlush();
                 sheet.extend(std::slice::from_raw_parts(bits.cast::<u8>(), (width * height * 4) as usize));
                 SelectObject(dc, old);

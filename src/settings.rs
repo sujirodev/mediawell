@@ -12,6 +12,7 @@ pub enum Size {
 
 const SIZES: [(&str, Size); 3] = [("compact", Size::Compact), ("medium", Size::Medium), ("full", Size::Full)];
 
+/// `Kind::Tv` has a line of its own: a file from before it existed says nothing about it, which must not hide the TV.
 const KINDS: [(&str, Kind); 4] =
     [("youtube_music", Kind::YouTubeMusic), ("browser", Kind::Browser), ("spotify", Kind::Spotify), ("other", Kind::Other)];
 
@@ -49,7 +50,7 @@ impl Default for Settings {
             hide_after: 0,
             wheel: true,
             hotkeys: false,
-            players: KINDS.map(|(_, kind)| kind).to_vec(),
+            players: KINDS.map(|(_, kind)| kind).into_iter().chain([Kind::Tv]).collect(),
             right: Vec::new(),
             hidden: Vec::new(),
         }
@@ -84,6 +85,7 @@ impl Settings {
 
     fn parse(text: &str) -> Self {
         let mut s = Self::default();
+        let mut tv = true;
         for (name, value) in text.lines().filter_map(|l| l.split_once('=')) {
             let value = value.trim();
             let on = value != "0";
@@ -97,10 +99,15 @@ impl Settings {
                 "wheel" => s.wheel = on,
                 "hotkeys" => s.hotkeys = on,
                 "players" => s.players = KINDS.iter().filter(|(name, _)| value.split(',').any(|v| v.trim() == *name)).map(|(_, kind)| *kind).collect(),
+                "tv" => tv = on,
                 "right" => s.right = list(value),
                 "hidden" => s.hidden = list(value),
                 _ => {}
             }
+        }
+        s.players.retain(|k| *k != Kind::Tv);
+        if tv {
+            s.players.push(Kind::Tv);
         }
         s
     }
@@ -118,6 +125,7 @@ impl Settings {
             ("wheel", (self.wheel as u8).to_string()),
             ("hotkeys", (self.hotkeys as u8).to_string()),
             ("players", players.join(",")),
+            ("tv", (self.players.contains(&Kind::Tv) as u8).to_string()),
             ("right", join(&self.right)),
             ("hidden", join(&self.hidden)),
         ]
@@ -158,6 +166,9 @@ mod tests {
             hidden: vec![1],
         };
         assert_eq!(Settings::parse(&settings.text()), settings);
+        let old = Settings::parse("players=spotify\n");
+        assert_eq!(old.players, [Kind::Spotify, Kind::Tv]);
+        assert_eq!(Settings::parse(&old.text()), old);
         assert_eq!(Settings::parse("hide_after=soon\nsize=huge\nrelief=9\njunk"), Settings::default());
     }
 

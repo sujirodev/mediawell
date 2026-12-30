@@ -6,7 +6,7 @@ use windows::Win32::System::Com::*;
 use windows::Win32::System::Threading::*;
 use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{BOOL, Interface, PWSTR, Result};
+use windows::core::{BOOL, Interface, PWSTR, Result, w};
 
 /// Whether `program` (chrome, youtube music...) is the one Windows calls `source` in its media controls.
 fn is_player(source: &str, program: &str) -> bool {
@@ -26,6 +26,24 @@ fn program(process: u32) -> Option<String> {
         let path = String::from_utf16_lossy(&path[..length as usize]).to_lowercase();
         Some(path.rsplit('\\').next()?.trim_end_matches(".exe").to_string())
     }
+}
+
+/// The keys of a TV remote.
+const TV_VOLUME_UP: usize = 24;
+const TV_VOLUME_DOWN: usize = 25;
+const TV_MUTE: usize = 164;
+
+/// TVWell's own window, when it is the player: what it shows plays on the TV, so the volume and the click go there too.
+fn tvwell(source: &str) -> Option<HWND> {
+    if !source.to_lowercase().contains("tvwell") {
+        return None;
+    }
+    unsafe { FindWindowW(w!("tvwell"), None).ok() }
+}
+
+/// Presses a key of the TV's remote.
+fn press(tvwell: HWND, key: usize) {
+    let _ = unsafe { PostMessageW(Some(tvwell), WM_APP + 3, WPARAM(key), LPARAM(0)) };
 }
 
 struct Search<'a> {
@@ -69,6 +87,13 @@ fn score(title: &str, track: &Track) -> i32 {
 
 /// Brings the player to the front, a browser on the tab that plays the song. COM must be up.
 pub fn open(track: &Track) {
+    if let Some(tvwell) = tvwell(&track.source) {
+        unsafe {
+            let _ = AllowSetForegroundWindow(ASFW_ANY);
+            let _ = PostMessageW(Some(tvwell), WM_APP + 2, WPARAM(0), LPARAM(0));
+        }
+        return;
+    }
     let windows = windows_of(&track.source);
     let mut best = windows.first().map(|(hwnd, _)| (0, *hwnd, None));
     for (hwnd, title) in &windows {
@@ -143,8 +168,14 @@ fn volumes(source: &str) -> Result<Vec<ISimpleAudioVolume>> {
     }
 }
 
-/// Returns the new volume, 0 to 1.
+/// Returns the new volume, 0 to 1. None when it is not known, as on a TV, which shows it itself.
 pub fn change_volume(source: &str, step: f32) -> Result<Option<f32>> {
+    if let Some(tvwell) = tvwell(source) {
+        for _ in 0..(step.abs() * 20.0).round().min(10.0) as i32 {
+            press(tvwell, if step > 0.0 { TV_VOLUME_UP } else { TV_VOLUME_DOWN });
+        }
+        return Ok(None);
+    }
     let volumes = volumes(source)?;
     let Some(first) = volumes.first() else { return Ok(None) };
     unsafe {
@@ -158,6 +189,10 @@ pub fn change_volume(source: &str, step: f32) -> Result<Option<f32>> {
 
 /// Returns whether the player is silent now.
 pub fn toggle_mute(source: &str) -> Result<Option<bool>> {
+    if let Some(tvwell) = tvwell(source) {
+        press(tvwell, TV_MUTE);
+        return Ok(None);
+    }
     let volumes = volumes(source)?;
     let Some(first) = volumes.first() else { return Ok(None) };
     unsafe {

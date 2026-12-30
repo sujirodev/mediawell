@@ -21,6 +21,8 @@ use windows::core::{HSTRING, PCWSTR, Result, w};
 /// The hidden window that runs the program, and the ones on the bars.
 const MAIN: PCWSTR = w!("mediawell");
 const VIEW: PCWSTR = w!("mediawell_view");
+/// TVWell's button. It makes room for this widget, except while this one is dragged: then it stands in the way.
+const BUTTON: PCWSTR = w!("tvwell_view");
 const WM_TRACK: u32 = WM_APP + 1;
 const WM_MENU: u32 = WM_APP + 2;
 const WM_REMOTE: u32 = WM_APP + 3;
@@ -38,6 +40,10 @@ const REMOTE: [(&str, VIRTUAL_KEY, &str, Command); 4] = [
 
 static TRACK: Mutex<Option<Track>> = Mutex::new(None);
 static PICTURE: Mutex<Option<Vec<u8>>> = Mutex::new(None);
+/// How many players there are, and which one is on show.
+static PLACE: Mutex<(usize, usize)> = Mutex::new((0, 0));
+/// The player the user went to: it stays, whatever the others do, until it closes.
+static CHOSEN: Mutex<Option<String>> = Mutex::new(None);
 /// A short text shown in place of the artist, and since when.
 static NOTE: Mutex<Option<(String, Instant)>> = Mutex::new(None);
 /// The setting, where the media thread can see it.
@@ -150,22 +156,39 @@ fn watch(hwnd: HWND, player: Option<String>) {
             if media.is_none() {
                 media = Media::connect().ok();
             }
-            let current = match media.as_ref().map(Media::tracks) {
+            let mut players = match media.as_ref().map(Media::tracks) {
                 Some(Ok(tracks)) => {
                     let kinds = PLAYERS.lock().unwrap().clone();
-                    media::pick(tracks, |t| player.as_ref().map_or_else(|| kinds.contains(&media::kind(t)), |p| t.source.contains(p)))
+                    media::players(tracks, |t| player.as_ref().map_or_else(|| kinds.contains(&media::kind(t)), |p| t.source.contains(p)))
                 }
                 _ => {
                     media = None;
-                    None
+                    Vec::new()
                 }
             };
+            let sources: Vec<String> = players.iter().map(|(_, t)| t.source.clone()).collect();
+            let shown = TRACK.lock().unwrap().clone();
+            let chosen = CHOSEN.lock().unwrap().clone();
+            let tracks: Vec<&Track> = players.iter().map(|(_, t)| t).collect();
+            let at = media::pick(&tracks, chosen.as_deref(), shown.as_ref().map(|t| t.source.as_str()));
+            let left = chosen.as_ref().is_some_and(|c| !sources.contains(c));
+            let current = at.map(|at| players.swap_remove(at));
             let track = current.as_ref().map(|(_, t)| t.clone());
-            if seen.elapsed() < CLOSED_AFTER && media::between_songs(TRACK.lock().unwrap().as_ref(), track.as_ref()) {
+            if seen.elapsed() < CLOSED_AFTER && (left || media::between_songs(shown.as_ref(), track.as_ref())) {
                 std::thread::sleep(Duration::from_millis(200));
                 continue;
             }
             seen = Instant::now();
+            if left {
+                *CHOSEN.lock().unwrap() = None;
+            }
+            // the cover of one player is not that of another
+            let moved = shown.as_ref().map(|t| &t.source) != track.as_ref().map(|t| &t.source);
+            if moved {
+                *PICTURE.lock().unwrap() = None;
+                *NOTE.lock().unwrap() = None;
+                song = None;
+            }
             let now = track.as_ref().map(|t| (t.title.clone(), t.artist.clone(), t.album.clone()));
             if now != song {
                 song = now;
@@ -175,7 +198,8 @@ fn watch(hwnd: HWND, player: Option<String>) {
                 let mut shown = TRACK.lock().unwrap();
                 let changed = *shown != track;
                 *shown = track;
-                changed
+                let place = (sources.len(), at.unwrap_or(0));
+                std::mem::replace(&mut *PLACE.lock().unwrap(), place) != place || changed
             };
             // the cover arrives after the title, so a new song is read a few times
             if reads > 0 {
@@ -211,6 +235,11 @@ fn watch(hwnd: HWND, player: Option<String>) {
                 Command::Mute => {
                     let mute = player::toggle_mute(&track.source).ok().flatten();
                     mute.map(|mute| if mute { "Muted" } else { "Sound on" }.to_string())
+                }
+                Command::Switch => {
+                    let next = at.map_or(0, |at| (at + 1) % sources.len());
+                    *CHOSEN.lock().unwrap() = sources.get(next).filter(|_| sources.len() > 1).cloned();
+                    None
                 }
                 _ => {
                     let _ = media::run(session, track, command);
@@ -270,6 +299,7 @@ unsafe extern "system" fn view_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                         Hit::Button(command) if drag.is_none() => send(command),
                         Hit::Line(part) if drag.is_some() => send(Command::Seek(part)),
                         Hit::Player if drag.is_some() => send(Command::Open),
+                        Hit::Dots if drag.is_some() => send(Command::Switch),
                         _ => {}
                     }
                 }
@@ -309,16 +339,22 @@ enum Hit {
     Button(Command),
     Line(f64),
     Player,
+    Dots,
 }
 
 fn hit(hwnd: HWND, lp: LPARAM) -> Hit {
     let (x, y) = ((lp.0 & 0xffff) as i16 as i32, (lp.0 >> 16 & 0xffff) as i16 as i32);
     let area = window_rect(hwnd);
     let dpi = unsafe { GetDpiForWindow(hwnd) } as i32;
-    let layout = Layout::new(area.right - area.left, area.bottom - area.top, dpi, PICTURE.lock().unwrap().is_some(), &SETTINGS.with_borrow(Settings::clone));
+    let picture = PICTURE.lock().unwrap().is_some() || TRACK.lock().unwrap().as_ref().is_some_and(Track::on_tv);
+    let players = PLACE.lock().unwrap().0;
+    let layout = Layout::new(area.right - area.left, area.bottom - area.top, dpi, picture, players, &SETTINGS.with_borrow(Settings::clone));
     let commands = [Command::Previous, Command::Toggle, Command::Next];
     if let Some((_, command)) = layout.buttons.iter().zip(commands).find(|(b, _)| (b.left..b.right).contains(&x)) {
         return Hit::Button(command);
+    }
+    if layout.dots.is_some_and(|d| x >= d.left) {
+        return Hit::Dots;
     }
     let can_seek = TRACK.lock().unwrap().as_ref().is_some_and(|t| t.can_seek && t.end > t.start);
     if let (true, Some(line)) = (can_seek, layout.words.and_then(|w| w.line)) {
@@ -384,6 +420,18 @@ fn follow_bars() {
     }
 }
 
+fn buttons() -> Vec<RECT> {
+    let mut found = Vec::new();
+    let mut last = None;
+    while let Ok(hwnd) = unsafe { FindWindowExW(None, last, BUTTON, None) } {
+        if unsafe { IsWindowVisible(hwnd) }.as_bool() {
+            found.push(window_rect(hwnd));
+        }
+        last = Some(hwnd);
+    }
+    found
+}
+
 fn new_view() -> Option<HWND> {
     let ex = WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE;
     unsafe {
@@ -402,7 +450,11 @@ fn showing() -> bool {
         LAST_PLAYED.set(Some(Instant::now()));
     }
     let after = SETTINGS.with_borrow(|s| s.hide_after);
-    after == 0 || LAST_PLAYED.get().is_some_and(|t| t.elapsed().as_secs() < after)
+    let on = after == 0 || LAST_PLAYED.get().is_some_and(|t| t.elapsed().as_secs() < after);
+    if !on {
+        *CHOSEN.lock().unwrap() = None; // or a paused player would hide one that plays
+    }
+    on
 }
 
 fn place_all() {
@@ -421,16 +473,31 @@ fn place_all() {
     }
 }
 
+/// Whether this is a widget of MediaWell or TVWell. One beside the bar's free room, or this very one while it is dragged,
+/// does not mean that something covers the bar.
+fn is_widget(hwnd: HWND) -> bool {
+    let mut name = [0u16; 32];
+    let length = unsafe { GetClassNameW(hwnd, &mut name) } as usize;
+    ["mediawell_view", "tvwell_view"].contains(&String::from_utf16_lossy(&name[..length]).as_str())
+}
+
 /// Puts the window in the free room of its bar. False when there is none or something covers the bar.
 fn place(view: &View, right: i32) -> bool {
     let Bar { hwnd: bar, area, dpi } = view.bar;
     let px = |v: i32| v * dpi / 96;
     let wanted = area.right - area.left - px(right);
-    let Some((left, width)) = bars::fit(&view.spans, wanted, px(draw::width(SETTINGS.with_borrow(|s| s.size))), px(draw::LEAST_WIDTH)) else { return false };
+    let mut spans = view.spans.clone();
+    if DRAG.get().is_some() {
+        for button in buttons().iter().filter(|b| b.top < area.bottom && b.bottom > area.top) {
+            spans = bars::without(&spans, button.left - area.left - px(8), button.right - area.left + px(8));
+        }
+    }
+    let Some((left, width)) = bars::fit(&spans, wanted, px(draw::width(SETTINGS.with_borrow(|s| s.size), PLACE.lock().unwrap().0)), px(draw::LEAST_WIDTH)) else { return false };
     let x = area.left + left.max(1);
     let beside = POINT { x: x - 1, y: (area.top + area.bottom) / 2 };
     unsafe {
-        if !IsWindowVisible(bar).as_bool() || GetAncestor(WindowFromPoint(beside), GA_ROOT) != bar {
+        let there = GetAncestor(WindowFromPoint(beside), GA_ROOT);
+        if !IsWindowVisible(bar).as_bool() || there != bar && !is_widget(there) {
             return false;
         }
         let flags = SWP_NOACTIVATE | SWP_SHOWWINDOW;
@@ -462,7 +529,7 @@ unsafe fn paint(hwnd: HWND) {
             let pixels = std::slice::from_raw_parts_mut(bits.cast::<[u8; 4]>(), (width * height) as usize);
             let note = NOTE.lock().unwrap().clone().filter(|(_, since)| since.elapsed() < Duration::from_secs(2)).map(|n| n.0);
             let picture = PICTURE.lock().unwrap();
-            draw::render(dc, pixels, width, height, dpi, &track, note.as_deref(), now(), picture.as_deref(), &theme::load(), &SETTINGS.with_borrow(Settings::clone));
+            draw::render(dc, pixels, width, height, dpi, &track, note.as_deref(), now(), picture.as_deref(), &theme::load(), *PLACE.lock().unwrap(), &SETTINGS.with_borrow(Settings::clone));
             let _ = BitBlt(window, 0, 0, width, height, Some(dc), 0, 0, SRCCOPY);
             SelectObject(dc, old);
             let _ = DeleteObject(bitmap.into());

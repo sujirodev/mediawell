@@ -10,9 +10,11 @@ It reads what is playing from the Windows media controls, so there is no account
 
 - Previous, play / pause and next, with the album cover, title, artist and a progress line you can click.
 - Works with YouTube Music, YouTube and other sites, Spotify and other players that use the Windows media controls. You pick which ones.
+- When more than one player is open, a dot for each: click them to go to the next one. The widget says where each song plays and stays on the player you picked until it closes.
 - One widget on the bar of each monitor. It keeps clear of the icons and shrinks when there is little room.
 - Follows your WinRust style: colors, font, corners, and light or dark.
 - A click on the cover opens the player. In a browser it goes to the tab that plays the song.
+- With [TVWell](https://github.com/sujirodev/tvwell), what plays on a Google TV or Android TV too: the wheel changes the TV's volume and a click opens the remote. To leave the TV out, uncheck it in **Show music from**.
 - Media commands in the WinRust search, and optional global shortcuts.
 - About 3 MB of private memory.
 
@@ -51,6 +53,7 @@ To update, close the widget, open the new version, then uncheck and check the op
 |---|---|
 | Click the cover or the title | Open the player |
 | Click the progress line | Jump to that point |
+| Click the dots | Go to the next player |
 | Turn the mouse wheel | Change the player's volume |
 | Drag the title | Move the widget; each bar keeps its own position |
 | Right-click | Settings |
